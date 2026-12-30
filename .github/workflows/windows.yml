@@ -1,0 +1,35 @@
+name: Windows offline verification
+on:
+  push:
+    branches: [main]
+    paths: ['src/**', 'scripts/**', 'tests/**', 'Start.cmd', 'package*.json', '.github/workflows/windows.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Smoke-test the Windows launcher in an isolated profile
+        shell: cmd
+        run: call Start.cmd --self-test
+      - name: Check simulated comment flows, privacy and receipts
+        run: npm test
+      - name: Changed reply IDs and disappearing replies must fail confirmation
+        shell: pwsh
+        run: |
+          $env:DY_TEST_FIXTURE='1'
+          $env:DY_WRONG_ID='1'
+          node tests/inline.cjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Remove-Item Env:DY_WRONG_ID
+          $env:DY_ECHO_ONLY='1'
+          node tests/inline.cjs

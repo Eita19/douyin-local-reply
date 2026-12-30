@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>抖音本地回复</title><link rel="stylesheet" href="style.css"></head>
+<body><aside><div class="brand"><i id="mark"></i><div>抖音本地回复<small>本地工作台</small></div></div>
+<div class="profileBar"><select id="profile" aria-label="当前抖音账号"></select><button class="addProfile" id="addProfile" aria-label="添加账号" title="添加抖音账号">+</button></div><label class="group">内容</label><nav id="nav"></nav>
+<div class="spacer"></div><section class="switchbox" id="replySwitch"><div class="line"><strong>评论自动回复</strong><button id="autoReply" role="switch" aria-label="评论自动回复" aria-checked="false"></button></div><small id="autoHint">核对状态中</small></section><section class="switchbox"><div class="line"><strong>其他任务审核</strong><button id="review" role="switch" aria-label="其他任务审核" aria-checked="true"></button></div><small id="reviewHint">每条任务先交给你确认</small></section>
+<button id="stop" class="stop"></button></aside>
+<main><header><h1></h1><div class="spacer"></div><button class="link" id="connection"></button></header>
+<div id="alert" hidden></div><div class="notice" hidden id="watchInfo"></div><div id="main"></div></main>
+<div id="toast" hidden role="status"></div>
+<dialog><h2></h2><div id="modalBody"></div><div class="line right" id="modalActions"></div></dialog>
+<script src="app.js"></script></body></html>
