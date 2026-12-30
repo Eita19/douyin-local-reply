@@ -1,0 +1,41 @@
+name: Windows ZIP smoke test
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Release tag
+        default: v1.7.1
+        required: true
+permissions:
+  contents: read
+jobs:
+  installed:
+    runs-on: windows-2022
+    timeout-minutes: 6
+    steps:
+      - name: Download Windows distribution
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          if ($env:VERSION -notmatch '^v\d+\.\d+\.\d+$') { throw 'Invalid version' }
+          gh release download "$env:VERSION" -R "$env:GITHUB_REPOSITORY" -p '*-Windows.zip' -p SHA256SUMS.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Check SHA-256 and unpack
+        shell: pwsh
+        run: |
+          $zip = Get-Item *-Windows.zip
+          $expected = (Get-Content SHA256SUMS.txt | Where-Object { $_.EndsWith($zip.Name) }).Split(' ')[0]
+          if ((Get-FileHash $zip.FullName -Algorithm SHA256).Hash -ne $expected) { throw 'SHA-256 mismatch' }
+          Expand-Archive -LiteralPath $zip.FullName -DestinationPath "$env:RUNNER_TEMP\解压 验证"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Run the shipped launcher with a simulated local profile
+        shell: pwsh
+        run: |
+          Set-Location (Get-Item "$env:RUNNER_TEMP\解压 验证\DouyinLocalReply-*-Windows").FullName
+          & .\Start.cmd --self-test
+          exit $LASTEXITCODE
+
