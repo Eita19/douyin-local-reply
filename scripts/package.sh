@@ -6,8 +6,7 @@ bash build.sh
 v=$(node -p 'require("./package.json").version')
 stage=$(mktemp -d "$PWD/.build/release.XXXXXX")
 trap 'rm -rf "$stage"' EXIT
-arch=$(uname -m)
-mac="DouyinLocalReply-${v}-macOS-${arch}"
+mac="DouyinLocalReply-${v}-macOS-Universal"
 win="DouyinLocalReply-${v}-Windows"
 for n in "$mac" "$win";do
  mkdir -p "$stage/$n/scripts"
@@ -17,7 +16,7 @@ done
 cp Install.command "$stage/$mac/"
 cp scripts/setup.cjs "$stage/$mac/scripts/"
 ditto --norsrc --noextattr dist/DouyinLocalReply.app "$stage/$mac/DouyinLocalReply.app"
-codesign --verify --deep --strict "$stage/$mac/DouyinLocalReply.app"
+codesign --verify --all-architectures --deep --strict "$stage/$mac/DouyinLocalReply.app"
 cp Start.cmd package.json package-lock.json "$stage/$win/"
 cp scripts/windows.cjs "$stage/$win/scripts/"
 mkdir -p "$stage/$win/src/ui" "$stage/$win/node_modules"

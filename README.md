@@ -2,14 +2,14 @@
 
 在 Windows 或 Mac 上用 Ollama 生成评论回复，无需打开 Codex。**首次使用默认关闭自动回复。** 2.1.0 支持按账号选择「使用署名」或「不署名」。
 
-[下载 Windows 2.1.0](https://github.com/Eita19/douyin-local-reply/releases/download/v2.1.0/DouyinLocalReply-2.1.0-Windows.zip) · [下载 Intel Mac 2.1.0](https://github.com/Eita19/douyin-local-reply/releases/download/v2.1.0/DouyinLocalReply-2.1.0-macOS-x86_64.zip) · [版本说明与校验值](https://github.com/Eita19/douyin-local-reply/releases/tag/v2.1.0)
+[下载 Windows 2.1.0](https://github.com/Eita19/douyin-local-reply/releases/download/v2.1.0/DouyinLocalReply-2.1.0-Windows.zip) · [下载 Mac 通用版 2.1.0（M 系列和 Intel）](https://github.com/Eita19/douyin-local-reply/releases/download/v2.1.0/DouyinLocalReply-2.1.0-macOS-Universal.zip) · [版本说明与校验值](https://github.com/Eita19/douyin-local-reply/releases/tag/v2.1.0)
 
 ## 从旧版升级
 
 等正在发送的任务结束，核对状态不明的任务。保留本机数据目录，完整解压新版 ZIP。
 
 - **Windows**　在原终端输入 `stop` 并回车，然后双击新目录中的 `Start.cmd`。
-- **Intel Mac**　退出旧版窗口，运行新目录中的 `Install.command`。只关窗口不会停止后台，安装程序会更新后台。
+- **Mac 通用版**　退出旧版窗口，运行新目录中的 `Install.command`。只关窗口不会停止后台，安装程序会更新后台。
 
 原账号的署名和自动回复开关会保留。想取消署名可直接跳到第 3 步。请勿用两份安装同时监听同一个账号。
 
@@ -24,10 +24,19 @@ ollama pull qwen3.5:4b-q4_K_M
 | 系统 | 完整解压后如何启动 | 后台怎么运行 |
 | --- | --- | --- |
 | Windows 10/11 x64 | 双击 `Start.cmd` | 保持终端打开，重启电脑后重新启动 |
-| Intel Mac，macOS 14 及以上 | 运行 `Install.command` | 登录系统时启动后台，退出窗口后继续运行 |
-| Apple 芯片 Mac | 按下方源码构建步骤安装 | 尚未在 Apple 芯片真机验证 |
+| M 系列和 Intel Mac，macOS 14 及以上 | 运行 `Install.command` | 登录系统时启动后台，退出窗口后继续运行 |
 
 ZIP 包含 Playwright Core，不含模型权重。Mac 包未经 Apple 公证，请先核对下载来源及校验值。
+
+### Mac 通用版安装步骤
+
+1. 在苹果菜单的「关于本机」查看系统版本。macOS 14 及以上的 M 系列和 Intel Mac 共用同一个 `macOS-Universal.zip`，无需自行编译。发行页保留旧的 `x86_64.zip`，供之前的 Intel 下载链接继续使用。
+2. 安装上面的依赖，选择与芯片对应的版本。启动 Ollama 并准备好模型。
+3. 下载 [Mac 通用版 ZIP](https://github.com/Eita19/douyin-local-reply/releases/download/v2.1.0/DouyinLocalReply-2.1.0-macOS-Universal.zip)。如果文件保存在「下载」目录，可在终端执行 `shasum -a 256 ~/Downloads/DouyinLocalReply-2.1.0-macOS-Universal.zip`，与发行页的 `SHA256SUMS-macOS-Universal.txt` 对照。
+4. 双击 ZIP 解压，保持文件夹内容完整。双击文件夹中的 **Install.command**，等待安装完成并自动打开应用。以后可从 Finder 按 `Command + Shift + G`，输入 `~/Applications/DouyinLocalReply.app` 打开。
+5. 如果安装提示找不到依赖，在终端切换到解压后的目录，执行 `./Install.command --check` 查看缺少的项目，补齐后重新安装。
+
+通用包的主程序包含 arm64 和 x86_64。已在 Intel Mac 上验证双架构、签名与隔离安装，尚未在 M 系列真机上验证运行。
 
 ## 2. 登录和添加账号
 
@@ -91,7 +100,7 @@ node scripts/windows.cjs --self-test
 
 测试使用临时账号目录和模拟评论页面，不需要真实抖音登录，也不会向抖音提交评论。模拟结果不代表线上账号的发送回执。Windows 测试可直接通过 `Start.cmd --self-test` 执行。
 
-Mac 构建另需 Xcode 命令行工具。运行 `npm run build` 后执行 `./Install.command`。使用 `npm run package` 在 Mac 上生成发行包及校验文件。Windows 从源码运行可在安装依赖后直接双击 `Start.cmd`。
+Mac 构建另需 Xcode 命令行工具。运行 `npm run build` 后执行 `./Install.command`。使用 `npm run package` 在 Mac 上生成双架构通用包、Windows 包及校验文件。Windows 从源码运行可在安装依赖后直接双击 `Start.cmd`。
 
 ## 主要模块
 
