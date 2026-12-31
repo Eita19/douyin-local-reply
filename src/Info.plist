@@ -5,8 +5,8 @@
 <key>CFBundleIdentifier</key><string>local.douyin-local-reply</string>
 <key>CFBundleName</key><string>抖音本地回复</string>
 <key>CFBundleDisplayName</key><string>抖音本地回复</string>
-<key>CFBundleVersion</key><string>9</string>
-<key>CFBundleShortVersionString</key><string>1.7.1</string>
+<key>CFBundleVersion</key><string>12</string>
+<key>CFBundleShortVersionString</key><string>1.9.0</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleIconFile</key><string>Assistant.icns</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>

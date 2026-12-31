@@ -52,12 +52,24 @@ async function readCards(box,binding,now){
   const href=new URL(link.href)
   if(href.hostname!=='www.douyin.com'||!/^\/user\/[^/]+$/.test(href.pathname)||href.pathname==='/user/self')return null
   const copy=text.cloneNode(true)
-  copy.querySelectorAll('img[alt]').forEach(e=>e.replaceWith(document.createTextNode(e.alt)))
+  copy.querySelectorAll('img,[role=img],video,canvas').forEach(e=>{
+   const alt=(e.getAttribute('alt')||e.getAttribute('aria-label')||'').trim()
+   e.replaceWith(document.createTextNode(alt&&alt.length<=24&&!/[<>{}\\/]/.test(alt)?alt:'[表情]'))
+  })
   const image=line.parentElement?.parentElement?.querySelector(':scope > img')
   const cover=image?.src?.startsWith('https://')?new URL(image.src).pathname.split('~')[0]:''
   return {index,nested:el.innerText.trim()!=='评论了你的作品',author:name.innerText.trim(),viewer:href.pathname,parent:copy.textContent.trim(),stamp,cover}
  }))
- return list.filter(Boolean).map(r=>key(r,binding.handle,now))
+ // Repeated stickers have the same notification text and cover. Give each visible
+ // notification its own occurrence, but the resolved comment ID remains authoritative.
+ const counts=new Map()
+ return list.filter(Boolean).reverse().map(r=>{
+  const card=key(r,binding.handle,now)
+  const n=counts.get(card.key)||0
+  counts.set(card.key,n+1)
+  if(n)card.key=digest(card.key+'#'+n)
+  return card
+ }).reverse()
 }
 async function ensureProfile(site,binding,sig){
  await site.start()
@@ -163,8 +175,16 @@ async function verifyThread(site,p,work,sig){
  }
 }
 // A reply notification alone is insufficient: it may refer to a comment on someone else's work.
+function sameContent(row,card){
+ return normal(row.parent)===normal(card.parent)||!!row.mediaOnly&&/^\[(表情|图片|动图|贴纸|表情包)\]$/.test(normal(card.parent))
+}
+function uniqueUnsent(rows,work,history){
+ if(rows.length<2)return rows
+ const ids=new Set(history.filter(j=>j.url===work.url&&!j.resumeUnsent&&j.cid).map(j=>j.cid))
+ return rows.filter(r=>!ids.has(r.id))
+}
 function threadTarget(rows,card,work,history,owned){
- const matches=rows.filter(r=>r.parentId&&normal(r.parent)===normal(card.parent)&&r.viewer===card.uid&&!r.own&&!!r.author&&/^\d{15,21}$/.test(r.id))
+ const matches=uniqueUnsent(rows.filter(r=>r.parentId&&sameContent(r,card)&&r.viewer===card.uid&&!r.own&&!!r.author&&/^\d{15,21}$/.test(r.id)),work,history)
  if(matches.length!==1)return null
  const row=matches[0],root=rows.find(r=>r.id===row.parentId&&!r.parentId)
  if(!root)return null
@@ -178,7 +198,13 @@ function threadTarget(rows,card,work,history,owned){
  if(recipients.some(r=>r.viewer!==owner))return {ignore:true}
  // A reply already posted to this viewer after the inbound message must not be repeated.
  const answered=all.some(r=>r.own&&r.viewer===owner&&r.replyTo===row.viewer&&BigInt(r.id)>BigInt(row.id))
- const detail=userProof&&/干货|更新|下期|选题|教程|催更/.test(userProof.text)?'update':''
+ // The source is the visible, verified thread. No job transcript, profile identifiers or
+ // model history is passed. Only this speaker's exchange with the work owner can qualify.
+ const turns=all.filter(r=>!!r.parent&&/^\d{15,21}$/.test(r.id)&&BigInt(r.id)<BigInt(row.id)&&(
+  (r.viewer===row.viewer&&!r.own&&(r.id===root.id||r.replyTo===owner||!r.replyTo&&root.viewer===owner))||
+  (r.viewer===owner&&r.own&&(r.id===root.id||r.replyTo===row.viewer||!r.replyTo&&root.viewer===row.viewer))
+ )).sort((a,b)=>BigInt(a.id)<BigInt(b.id)?-1:1).slice(-4)
+ const detail={turns:turns.map(r=>({role:r.own?'作者':'观众',text:r.own?r.parent.replace(/^阿柒[：:]\s*/,''):r.parent}))}
  return {row:{...row,skip:answered},work:{...work,thread:root.id,owner,recipient:row.replyTo,detail,cid:row.id}}
 }
 async function resolve(site,binding,card,sig,history=[]){
@@ -191,12 +217,12 @@ async function resolve(site,binding,card,sig,history=[]){
  const ownPaths=card.nested?await p.locator('[data-e2e=user-post-list] a[href]').evaluateAll(els=>els.filter(e=>e.getClientRects().length).map(e=>new URL(e.href).pathname)):[]
  const exact=entries(box).nth(matches[0].index)
  await exact.click({timeout:5000})
- await p.waitForURL(url=>/^\d{15,21}$/.test(url.searchParams.get('modal_id')||'')||/^\/(video|note)\/\d{15,21}/.test(url.pathname),{timeout:site.test?1600:12000})
+ await p.waitForURL(url=>/^\d{15,21}$/.test(url.searchParams.get('modal_id')||'')||/^\/(video|note)\/\d{15,21}/.test(url.pathname),{timeout:site.test?1600:18000,waitUntil:'commit'})
  await site.guard(p,'user',sig)
  const id=modalId(p)
  ensure(id,'无法核实通知所属作品。')
  const work={id,handle:binding.handle,url:'https://www.douyin.com/'+(new URL(p.url()).pathname.startsWith('/note/')?'note':'video')+'/'+id,author:binding.author,inbox:true,uid:card.uid,notice:card.key}
- if(new URL(p.url()).pathname==='/user/self')await p.locator('[data-e2e="feed-active-video"][data-e2e-vid="'+id+'"]:visible').first().waitFor({timeout:12000})
+ if(new URL(p.url()).pathname==='/user/self')await p.locator('[data-e2e="feed-active-video"][data-e2e-vid="'+id+'"]:visible').first().waitFor({timeout:18000})
  await verifyThread(site,p,work,sig)
  await p.locator('video').evaluateAll(els=>els.forEach(m=>m.pause())).catch(()=>{})
  let list=[],thread=null
@@ -207,7 +233,7 @@ async function resolve(site,binding,card,sig,history=[]){
    if(thread&&!thread.ignore){list=[thread.row];break}
    await sleep(site.test?50:400);continue
   }
-  list=rows.filter(r=>!r.parentId&&normal(r.parent)===normal(card.parent)&&r.viewer===card.uid&&!!r.author&&/^\d{15,21}$/.test(r.id))
+  list=uniqueUnsent(rows.filter(r=>!r.parentId&&sameContent(r,card)&&r.viewer===card.uid&&!!r.author&&/^\d{15,21}$/.test(r.id)),work,history)
   if(list.length)break
   await sleep(site.test?60:450)
  }
@@ -217,7 +243,8 @@ async function resolve(site,binding,card,sig,history=[]){
  const desc=await p.locator('[data-e2e=feed-active-video] [data-e2e=video-desc], [data-e2e=detail-video-info] h1').first().innerText({timeout:850}).catch(()=>'')
  work.title=normal(desc).slice(0,64)||'作品 '+id
  work.cid=list[0].id
- return thread?{...thread,work:{...thread.work,title:work.title}}:{row:list[0],work}
+ work.detail={title:work.title,turns:[]}
+ return thread?{...thread,work:{...thread.work,title:work.title,detail:{...thread.work.detail,title:work.title}}}:{row:list[0],work}
 }
 async function reset(site){
  const p=site.feed
@@ -231,4 +258,4 @@ async function reset(site){
   await p.close().catch(()=>{})
  }
 }
-module.exports={threadTarget,changed,scan,resolve,verifyThread,reset,when,key,modalId,readCards}
+module.exports={sameContent,threadTarget,changed,scan,resolve,verifyThread,reset,when,key,modalId,readCards}

@@ -76,12 +76,14 @@ class Engine{
   this.save()
  }
  checkedReply(input){return validate(input)}
- public(){return {...this.state,continuous:this.continuous.info(),watch:this.watch?{url:this.watch.target,expires:this.watch.expires}:null,busy:!!this.busy,connections:this.site.valid,model:this.models[0]||'',statuses,names}}
+ // The original is needed only in memory to match the incoming DOM row before submission.
+ redacted(){return {...this.state,jobs:this.state.jobs.map(j=>j.isolated?{...j,parent:'（原留言已隔离）',author:'（已隐藏）',context:'',voice:''}:j)}}
+ public(){return {...this.redacted(),continuous:this.continuous.info(),watch:this.watch?{url:this.watch.target,expires:this.watch.expires}:null,busy:!!this.busy,connections:this.site.valid,model:this.models[0]||'',statuses,names}}
  event(){this.notify(this.public())}
  save(){
   const tmp=this.file+'.writing'
   const fd=fs.openSync(tmp,'w',0o600)
-  try{fs.writeFileSync(fd,JSON.stringify(this.state));fs.fsyncSync(fd)}finally{fs.closeSync(fd)}
+  try{fs.writeFileSync(fd,JSON.stringify(this.redacted()));fs.fsyncSync(fd)}finally{fs.closeSync(fd)}
   fs.renameSync(tmp,this.file)
   this.event()
  }
@@ -139,7 +141,7 @@ class Engine{
    if(c.mode!=='auto'||c.hold||!allowJob(t,this.binding)||now-t.created>30*60000){
     this.set(t,c.mode==='auto'?'skipped':'review','自动回复复核未通过，未发送。');return
    }
-   const prev=this.state.jobs.filter(x=>x!==t&&x.continuous&&x.status==='done').map(x=>x.updated)
+   const prev=this.state.jobs.filter(x=>x!==t&&x.continuous&&x.status==='done').map(x=>x.echoAt||x.updated)
    if(prev.length&&now-Math.max(...prev)<spacing)return
   }
   if(t.due&&now-t.due>5*60000){this.set(t,t.continuous&&!t.approved?'skipped':'hold','已错过预定时间，未补发。请重新安排。');return}

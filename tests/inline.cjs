@@ -9,9 +9,10 @@ const {target:owner,policy}=require(lib+'/continuous.cjs')
 const target={...owner,id:'7000000000000000001',title:'测试通知',url:'https://www.douyin.com/video/7000000000000000001'}
 const dir=fs.mkdtempSync(path.join(process.env.DY_TEST_ROOT||os.tmpdir(),'inline-local-'))
 const useModel=process.env.DY_LOCAL_MODEL==='1'
-const comment=process.env.DY_VARIANT==='short'?'什么时候再更新干货？🤔':'还能再来点干货吗？'
+const sticker=process.env.DY_STICKER==='1'
+const comment=sticker?'[表情]':process.env.DY_VARIANT==='short'?'什么时候再更新干货？🤔':'还能再来点干货吗？'
 const rowId='7825000000000000494'
-const thread='<article data-e2e="comment-item"><div class="comment-item-info-wrap"><a href="/user/sample">观众甲</a><div data-e2e="video-comment-more"><span id="tooltip_'+rowId+'"></span></div></div><div>'+comment+'</div><button onclick="this.innerText=\'回复中\';this.nextElementSibling.hidden=false">回复</button><aside hidden><div class="comment-input-inner-container"><div class="public-DraftEditor-content" contenteditable="true"></div><div class="commentInput-right-ct"><div><span><svg></svg></span><span><svg></svg></span><span class="arrow" onclick="publish(this)"><svg></svg></span></div></div></div></aside></article>'
+const thread='<article data-e2e="comment-item"><div class="comment-item-info-wrap"><a href="/user/sample">观众甲</a><div data-e2e="video-comment-more"><span id="tooltip_'+rowId+'"></span></div></div><div>'+(sticker?'<div><img src="data:," alt=""></div>':comment)+'</div><button onclick="this.innerText=\'回复中\';this.nextElementSibling.hidden=false">回复</button><aside hidden><div class="comment-input-inner-container"><div class="public-DraftEditor-content" contenteditable="true"></div><div class="commentInput-right-ct"><div><span><svg></svg></span><span><svg></svg></span><span class="arrow" onclick="publish(this)"><svg></svg></span></div></div></div></aside></article>'
 let incoming=false
 function publish(button){
  const root=button.closest('article')
@@ -46,7 +47,7 @@ async function run(){
  await site.ctx.exposeFunction('sent',x=>sent.push(x))
  if(process.env.DY_CHOOSE)await app.action('replyModel',{model:process.env.DY_CHOOSE})
 
- if(!useModel)app.continuous.generate=async()=>({verified:policy.version,intent:'update',text:policy.marker+'催更收到！更想看小电视还是新技巧？'})
+ if(!useModel)app.continuous.generate=async()=>({verified:policy.version,intent:'dialogue',text:policy.marker+'催更收到！更想看小电视还是新技巧？'})
  await app.action('continuous',{mode:'auto'});await app.tick()
  assert(site.feed,app.continuous.data.note);assert(!app.state.paused)
  incoming=true
@@ -56,7 +57,7 @@ async function run(){
  await app.tick()
  const job=app.state.jobs[0]
  console.log('generation',useModel?job?.model:'fixture',job?.status,job?.text,job?.note)
- assert.equal(job?.status,'planned')
+ assert.equal(job?.status,'planned');assert.equal(job.parent,comment)
  await app.tick()
  console.log('receipt',job.status,job.note,sent.length)
  assert.equal(job.status,'done',job.note)

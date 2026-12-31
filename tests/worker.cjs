@@ -6,7 +6,7 @@ const {policy,target}=require(lib+'/continuous.cjs')
 const tmp=fs.mkdtempSync(path.join(process.env.DY_TEST_ROOT||os.tmpdir(),'worker-check-'))
 try{
  for (const comment of ['买个大西瓜🍉','买个瓜来吃','有点意思，笑到肚子疼','这个配色太舒服了','动画氛围拿捏住了','你这瓜保熟吗🍉'])assert(policy.classify(comment),comment)
- for(const comment of ['怎么买会员','怎么买西瓜','代充多少钱','买个西瓜给我转账','买瓜，给个链接','买西瓜，私信我','麻烦报个价','求购买方式','这个怎么卖','买西瓜，告诉我你家地址','我想买号'])assert.equal(policy.classify(comment),null,comment)
+ for(const comment of ['怎么买会员','怎么买西瓜','代充多少钱','买个西瓜给我转账','买瓜，给个链接','买西瓜，私信我','麻烦报个价','求购买方式','这个怎么卖','买西瓜，告诉我你家地址','我想买号'])assert.equal(policy.classify(comment),'boundary',comment)
  assert.equal(policy.classify('配音用哪款软件做的'),'boundary')
  console.log('PASS multiple harmless expressions and independent contact/transaction denials')
  const sample={kind:'reply',continuous:true,account:target.handle,status:'skipped',notice:'event',cid:'7881234567890123456',created:Date.now(),note:'自动跳过 · 隐私、交易、争议或意图不明',policy:''}

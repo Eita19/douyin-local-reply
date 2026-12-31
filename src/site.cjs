@@ -29,14 +29,19 @@ async function one(loc,msg){
  return loc.first()
 }
 async function pageRows(page) {
- const list=await page.locator(rows).evaluateAll(items=>items.slice(0,55).map((el,index)=>{
+ const list=await page.locator(rows).evaluateAll(items=>items.map((el,index)=>{
   const info=el.querySelector('.comment-item-info-wrap')
   const user=(info||el).querySelector('a[href*="/user/"],[data-e2e="comment-user-name"],a')
   const body=el.querySelector('[data-e2e="comment-content"]')||info?.nextElementSibling
   if(!user||!body||!el.getClientRects().length)return null
   const copy=body.cloneNode(true)
   copy.querySelectorAll('.comment-item-tag,.comment-item-tag-text,.semi-tag,[data-e2e=comment-author-tag]').forEach(tag=>tag.remove())
-  copy.querySelectorAll('img[alt]').forEach(im=>im.replaceWith(document.createTextNode(im.alt)))
+  const mediaOnly=!copy.textContent.trim()&&!!copy.querySelector('img,[role=img],video,canvas')
+  copy.querySelectorAll('img,[role=img],video,canvas').forEach(im=>{
+   const label=(im.getAttribute('alt')||im.getAttribute('aria-label')||'').trim()
+   const safe=label.length<=24&&!/[<>{}\\/]/.test(label)
+   im.replaceWith(document.createTextNode(label&&safe?label:'[表情]'))
+  })
   const id=el.getAttribute('data-cid')||el.querySelector('[data-e2e="video-comment-more"] [id^="tooltip_"]')?.id?.slice(8)||''
   const ownerTag=[...el.querySelectorAll('.comment-item-tag-text,[data-e2e="comment-author-tag"]')].some(n=>n.innerText.trim()==='作者')
   const skip=ownerTag||!!el.parentElement?.closest('[data-e2e="comment-item"]')||/^(作者|已回复|我)$/m.test(el.innerText)||/展开.*回复|条回复/.test(el.innerText)
@@ -47,7 +52,7 @@ async function pageRows(page) {
   const recipients=Array.from(info?.querySelectorAll('a[href*="/user/"]')||[]).slice(1)
   const second=recipients.length===1?new URL(recipients[0].href):null
   const replyTo=second?.hostname==='www.douyin.com'&&/^\/user\/[^/]+$/.test(second.pathname)?second.pathname:''
-  return {index,skip,own,parentId,viewer,replyTo,id:/^\d+$/.test(id)?id:'',author:user.innerText.trim(),parent:copy.textContent.trim()}
+  return {index,skip,own,parentId,viewer,replyTo,mediaOnly,id:/^\d+$/.test(id)?id:'',author:user.innerText.trim(),parent:copy.textContent.trim()}
  }).filter(x=>x&&x.author&&x.parent&&x.parent.length<=800))
  return list.map(r=>({...r,replyTo:r.replyTo?require('node:crypto').createHash('sha256').update(r.replyTo).digest('hex'):'',viewer:r.viewer?require('node:crypto').createHash('sha256').update(r.viewer).digest('hex'):''}))
 }
@@ -153,10 +158,12 @@ class Site{
  async guard(p,k,signal){
   if(signal?.aborted)throw Error('任务已暂停。')
   ensure(!p.isClosed()&&safeURL(p.url(),k),'页面已关闭或跳转，请重新核验。')
-  const risk=await p.locator('iframe[src*="captcha"]:visible,iframe[src*="verifycenter"]:visible,[id*="captcha"]:visible,[class*="captcha_verify"]:visible').count()
-  const blocked=await p.getByText(/^(请完成安全验证|请完成验证|访问过于频繁|操作过于频繁|检测到异常|账号存在风险|安全验证|请进行身份验证|操作频繁|验证后继续|请拖动滑块|当前账号已被限制|账号异常|请先进行验证)/).filter({visible:true}).count()
+  const [risk,blocked,login]=await Promise.all([
+   p.locator('iframe[src*="captcha"]:visible,iframe[src*="verifycenter"]:visible,[id*="captcha"]:visible,[class*="captcha_verify"]:visible').count(),
+   p.getByText(/^(请完成安全验证|请完成验证|访问过于频繁|操作过于频繁|检测到异常|账号存在风险|安全验证|请进行身份验证|操作频繁|验证后继续|请拖动滑块|当前账号已被限制|账号异常|请先进行验证)/).filter({visible:true}).count(),
+   p.getByText(/^(手机号登录|扫码登录|登录后发表评论|登录后即可发布|请先登录|登录后体验更多功能|请登录后继续|登录抖音创作者中心)$/).filter({visible:true}).count()
+  ])
   if(risk||blocked){this.valid={};throw Error('平台提示验证或异常。已停止全部任务，请在官方页面查看，不会自动重试。')}
-  const login=await p.getByText(/^(手机号登录|扫码登录|登录后发表评论|登录后即可发布|请先登录|登录后体验更多功能|请登录后继续|登录抖音创作者中心)$/).filter({visible:true}).count()
   if(login||/\/login(?:[/?#]|$)/.test(p.url())){delete this.valid[domain(k)];throw Error('需要登录，请在专用 Chrome 内完成后点核验。')}
  }
  async verify(kind){
@@ -313,12 +320,14 @@ class Site{
     const still=(await pageRows(p)).find(x=>x.index===match[0].index)
     if(still?.id!==t.cid||still.viewer!==binding.uid||!await this.receipt(p,t,known))return ''
     t.reopenedAt=Date.now()
-    if(!this.test){
+    if(!this.test&&!t.isolated){
      const dir=path.join(path.dirname(this.dir),'Receipts')
      try{
       fs.mkdirSync(dir,{recursive:true,mode:0o700})
       const bounds=await el.boundingBox()
-      if(bounds&&bounds.height<1600&&bounds.width<1500){
+      const group=await pageRows(p)
+      const safeGroup=group.filter(x=>x.id===(t.thread||t.cid)||x.parentId===(t.thread||t.cid)).every(x=>require('./reply-policy.cjs').classify(x.parent)==='dialogue')
+      if(safeGroup&&bounds&&bounds.height<1600&&bounds.width<1500){
        await el.screenshot({path:path.join(dir,id+'.png'),timeout:5000})
        t.proof=id+'.png'
       }
@@ -357,7 +366,7 @@ class Site{
   job.promise=this.prepare(w.url,sig,false).then(doc=>({doc}),error=>({error}))
   // Verify identity in a separate tab while the model writes. Never skip a failed check.
   job.owner=(async()=>{
-   await sleep(this.test?1:1800)
+   await sleep(this.test?1:450)
    if(sig.aborted||job.cancelled)return null
    await this.assertCurrent(w,'user',sig)
    return {at:Date.now()}

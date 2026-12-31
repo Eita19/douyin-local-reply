@@ -10,9 +10,9 @@ const messages=words.flatMap(x=>['买'+x,'去买'+x+'啦','我也要买'+x,'看�
 const unsafe=words.flatMap(x=>['怎么买'+x,'买'+x+'，加我微信','买'+x+'发个链接','买'+x+'多少钱','买'+x+'帮我转账'])
 const old=Date.now;let now=old()
 async function test(){
- const denied=messages.filter(x=>!p.classify(x))
- const leaked=unsafe.filter(x=>p.classify(x))
- console.log('Input checks',messages.length,'harmless, blocked:',denied.length,denied.slice(0,3),unsafe.length,'restricted, accepted:',leaked.length,leaked.slice(0,3))
+ const denied=messages.filter(x=>p.classify(x)!=='dialogue')
+ const leaked=unsafe.filter(x=>p.classify(x)!=='boundary')
+ console.log('Input checks',messages.length,'harmless, blocked:',denied.length,denied.slice(0,3),unsafe.length,'sensitive, not isolated:',leaked.length,leaked.slice(0,3))
  assert.equal(leaked.length,0)
  assert.equal(denied.length,0)
  Date.now=()=>now
