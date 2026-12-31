@@ -75,16 +75,24 @@ function continuousPanel(){
  const last=c.checked?formatTime(c.checked):'尚未检查'
  const controls=(enabled&&!c.hold?tag('continuous:'+(c.mode==='auto'?'draft':'auto'),c.mode==='auto'?'改为逐条审核':'开启自动回复','mini')+tag('continuous:off','停止监听','mini'):(enabled?tag('continuous:off','停止监听','mini'):'')+tag('continuous:auto',enabled?'重新核验':'开启全天回复','mini primary'))
  el.innerHTML='<div class="autoTop"><span class="autoLamp '+(active&&!c.errors&&c.ownerAt?'lit':'')+'"></span><b>评论自动回复</b><span class="autoMode">'+esc(status)+'</span><div class="spacer"></div>'+controls+'</div>'+
-  '<div class="autoTitle">'+esc(c.title)+'</div><div class="autoMeta">抖音号 '+esc(c.handle)+'　·　含一级评论和直接回复你的楼中楼</div><div class="signatureRow">当前 AI 署名 <strong>'+esc(c.signature)+'</strong><button class="primary" id="renameReply">修改 AI 署名</button></div>'+select+
+  '<div class="autoTitle">'+esc(c.title)+'</div><div class="autoMeta">抖音号 '+esc(c.handle)+'　·　含一级评论和直接回复你的楼中楼</div><div class="signatureRow">当前 AI 署名 <strong>'+esc(c.useSignature===false?'不署名':c.signature)+'</strong><button class="primary" id="renameReply">修改 AI 署名</button></div>'+select+
   '<div class="autoStats"><div><b>'+esc(c.skipped??0)+'</b>已跳过</div><div><b>'+c.sent+'</b>累计已回复</div><div><b>'+c.waiting+'</b>待处理</div></div>'+
   '<div class="autoLine"><span>上次核对 '+esc(last)+'</span><span>下次核对 '+esc(next)+'</span></div>'+
   '<p class="autoNote">'+esc(c.note)+'</p>'+(c.lastSkip?'<p class="autoNote">最近跳过原因　'+esc(c.lastSkip)+'</p>':'')+'<div class="autoLine">'+(c.mode==='auto'?'逐条自动回复。隐私及敏感请求只礼貌婉拒。':c.mode==='draft'?'当前只生成草稿。':'已停止自动回复。')+tag('nav:queue','全部记录','link mini')+'</div>'+log
  $('#renameReply').onclick=()=>{
-  ask('修改 AI 署名', '<p>仅影响 '+esc(c.handle)+' 以后的自动回复。</p>'+field('replyName','署名','输入称呼',false,'maxlength="12"'),'保存',async()=>{
-   await request('signature',{name:$('#replyName').value})
+  ask('修改 AI 署名', '<p>仅影响 '+esc(c.handle)+' 以后的自动回复。</p><div class="signModes"><label><input type="radio" name="signMode" id="signOn">使用署名</label><label><input type="radio" name="signMode" id="signOff">不署名</label></div><p id="signPreview"></p>'+field('replyName','署名','输入称呼',false,'maxlength="12"'),'保存',async()=>{
+   await request('signature',{enabled:$('#signOn').checked,name:$('#replyName').value})
    toast('当前账号的回复署名已保存')
   })
-  $('#replyName').value=c.signature
+  const input=$('#replyName'),on=$('#signOn'),off=$('#signOff')
+  input.value=c.signature
+  on.checked=c.useSignature!==false;off.checked=!on.checked
+  const update=()=>{
+   input.disabled=off.checked
+   $('#signPreview').textContent='示例　'+(off.checked?'':(input.value.trim()||'称呼')+'：')+'谢谢鼓励！'
+  }
+  on.onchange=off.onchange=input.oninput=update
+  update()
  }
  const change=$('#localChoice')
  change.onchange=async()=>{
@@ -108,7 +116,7 @@ function refresh(){
  const monitor=state.continuous
  const on=monitor?.mode==='auto'
  $('#autoReply').setAttribute('aria-checked',String(on))
- $('#autoHint').textContent=!on?(monitor?.mode==='draft'?'逐条审核':'已关闭'):monitor.hold||state.paused?'已暂停':monitor.errors?'等候重查':!monitor.ownerAt?'正在核验账号':monitor.signature+' · 无需审核'
+ $('#autoHint').textContent=!on?(monitor?.mode==='draft'?'逐条审核':'已关闭'):monitor.hold||state.paused?'已暂停':monitor.errors?'等候重查':!monitor.ownerAt?'正在核验账号':(monitor.useSignature===false?'不署名':monitor.signature)+' · 无需审核'
  $('#review').setAttribute('aria-checked',String(state.review))
  $('#reviewHint').textContent=state.review?'发视频及手动任务需确认':'不影响上方的评论开关'
  $('#stop').innerHTML=icon(state.paused?'video':'pause')+(state.paused?'恢复运行':state.accounts?.length>1?'暂停当前账号':'全部暂停')
@@ -213,7 +221,7 @@ async function act(action){
  const [a,id]=action.split(':'),d=forms[view],t=state.jobs.find(j=>j.id===id)
  if(a==='continuous'){
   const set=async()=>{await request('continuous',{mode:id});if(view==='reply')render()}
-  if(id==='auto')ask('为整个账号开启全天回复？','<strong>'+esc(state.continuous.title)+'</strong><p>仅限抖音号 '+esc(state.continuous.handle)+'。在互动通知中查找所有作品的新增评论。只回复本人作品下能确认的一级评论和直接回复你的楼中楼，不补发历史评论。本地模型按留言写回复，再独立复核。使用作品信息和同一观众在本串最近四条安全对话。以'+esc(state.continuous.signature)+'署名，直接发到原评论下。敏感请求隔离原文，只礼貌婉拒。</p><p class="notice">此开关独立于人工审核。重开应用后继续监听，退出窗口后后台继续运行，睡眠时停止。网页自动操作仍有账号风险，遇验证即暂停。</p>','开启全天回复',set)
+  if(id==='auto')ask('为整个账号开启全天回复？','<strong>'+esc(state.continuous.title)+'</strong><p>仅限抖音号 '+esc(state.continuous.handle)+'。在互动通知中查找所有作品的新增评论。只回复本人作品下能确认的一级评论和直接回复你的楼中楼，不补发历史评论。本地模型按留言写回复，再独立复核。使用作品信息和同一观众在本串最近四条安全对话。'+(state.continuous.useSignature===false?'不署名':'以'+esc(state.continuous.signature)+'署名')+'，直接发到原评论下。敏感请求隔离原文，只礼貌婉拒。</p><p class="notice">此开关独立于人工审核。重开应用后继续监听，退出窗口后后台继续运行，睡眠时停止。网页自动操作仍有账号风险，遇验证即暂停。</p>','开启全天回复',set)
   else await set()
   return
  }

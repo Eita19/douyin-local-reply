@@ -13,7 +13,9 @@ function initial(binding=target){
 function record(j){return j.kind==='reply'&&j.continuous===true}
 const attested=new WeakMap()
 function snapshot(t){return JSON.stringify([t.id,t.url,t.cid,t.author,t.parent,t.policy,t.text,t.model,t.signature,t.notice,t.account,t.isolated,t.action,t.thread,t.threadOwner,t.threadViewer,t.continuous,t.approved])}
-function bodyOK(parent,choice,name){return policy.validChoice(parent,choice,name+'：')}
+function replyName(a){return a.useSignature===false?'':a.signature}
+function prefix(name){return name?name+'：':''}
+function bodyOK(parent,choice,name){return typeof name==='string'&&policy.validChoice(parent,choice,prefix(name))}
 function allowJob(t,binding=target){
  const stamp=attested.get(t)
  if(!stamp||stamp.snapshot!==snapshot(t)||!record(t))return false
@@ -155,12 +157,12 @@ class Continuous{
    if(a.seen.includes(x.id)||x.skip||x.own||app.state.jobs.some(j=>j.kind==='reply'&&!j.resumeUnsent&&j.url===w.url&&j.cid===x.id)){
     if(a.retry)delete a.retry[c.key];mark(c);a.note='已略过处理过的留言';app.save();return
    }
-   const chosenModel=a.model,signature=a.signature
+   const chosenModel=a.model,signature=replyName(a)
    a.note=signature+'正在结合对话生成回复';app.save()
    const inferenceAt=Date.now()
    if(automatic&&policy.classify(x.parent))site.prime?.(w,signal)
-   const choice=await this.generate(x.parent,new Set(recent.map(j=>j.text)),signal,chosenModel,!isEpisode(w),w.detail,signature+'：')
-   if(!active()||chosenModel!==a.model||signature!==a.signature)return
+   const choice=await this.generate(x.parent,new Set(recent.map(j=>j.text)),signal,chosenModel,!isEpisode(w),w.detail,prefix(signature))
+   if(!active()||chosenModel!==a.model||signature!==replyName(a))return
    if(automatic&&(!bodyOK(x.parent,choice,signature)||recent.some(j=>j.text===choice.text))){
     // One failed generation must not block later comments.
     const retry=a.retry??={}
@@ -171,7 +173,7 @@ class Continuous{
    if(a.retry)delete a.retry[c.key]
    const guarded=!bodyOK(x.parent,choice,signature)||recent.some(j=>j.text===choice.text)
    const t=await app.checkedReply({kind:'reply',author:x.author,parent:x.parent,cid:x.id,url:w.url,context:w.title,text:guarded?policy.reviewText:choice.text})
-   if(!active()||chosenModel!==a.model||signature!==a.signature)return
+   if(!active()||chosenModel!==a.model||signature!==replyName(a))return
    Object.assign(t,{signature,detectedAt,inferenceAt,generatedAt:Date.now(),id:require('node:crypto').randomUUID(),continuous:true,account:b.handle,notice:c.key,model:chosenModel,policy:choice?.intent||'',created:Date.now(),updated:Date.now()})
    t.action=choice.action||''
    t.contextTurns=choice.turns||0

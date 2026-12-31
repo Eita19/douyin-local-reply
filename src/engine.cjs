@@ -221,9 +221,11 @@ class Engine{
   switch(a){
    case 'state':return this.public()
    case 'signature':{
-    const name=String(d.name||'').trim()
+    const enabled=d.enabled!==false
+    const name=enabled?String(d.name||'').trim():this.continuous.data.signature
     ensure(/^[\p{Script=Han}A-Za-z0-9]{1,12}$/u.test(name)&&!/^\d+$/.test(name),'请输入 1 到 12 个汉字或英文字母，可带数字。')
     ensure(!this.state.jobs.some(j=>j.continuous&&['planned','busy','sending'].includes(j.status)),'正在发出回复，稍后再修改。')
+    this.continuous.data.useSignature=enabled
     this.continuous.data.signature=name
     this.save();return name
    }

@@ -39,6 +39,7 @@ async function run(){
  await accounts.request('continuous',{mode:'auto'},'main')
  await accounts.request('profileAdd',{handle:people[1].handle,url:people[1].id},'main')
  const other=accounts.active
+ if(!real)await accounts.request('signature',{enabled:false},accounts.current)
  await accounts.request('replyModel',{model:people[1].model},accounts.current)
  await accounts.request('continuous',{mode:'auto'},accounts.current)
  const engines=[main,other]
@@ -49,7 +50,7 @@ async function run(){
   e.continuous.reader={...reader,scan:debug('scan'),resolve:debug('resolve')}
   e.site.ctx.on('page',p=>p.on('pageerror',e=>console.error('error',e.message)))
   await e.site.ctx.exposeFunction('onSend',item=>sent.push({i,...item}))
-  if(!real)e.continuous.generate=async text=>({verified:policy.version,intent:policy.classify(text),text:policy.marker+(i?'谢谢鼓励！':'催更收到，想看哪类干货呢？')})
+  if(!real)e.continuous.generate=async (text,...args)=>({verified:policy.version,intent:policy.classify(text),text:args.at(-1)+(i?'谢谢鼓励！':'催更收到，想看哪类干货呢？')})
  }))
  assert.notEqual(main.site.ctx,other.site.ctx)
  const loop=async e=>{await e.tick();const job=e.state.jobs[0];assert.equal(job?.status,'planned',job?.note||e.continuous.data.note);await e.tick();assert.equal(job.status,'done',job.note)}
@@ -60,6 +61,7 @@ async function run(){
   const x=sent.find(s=>s.i===i),job=e.state.jobs[0]
   assert.equal(job.model,people[i].model);assert(!job.approved)
   assert.equal(x.href,'https://www.douyin.com/video/'+people[i].id);assert.equal(job.url,'https://www.douyin.com/video/'+people[i].id);assert.equal(x.txt,job.text)
+  if(!real)assert.equal(x.txt,i?'谢谢鼓励！':policy.marker+'催更收到，想看哪类干货呢？')
   assert(job.note.includes('789500000000000060'+i));assert.equal(job.cid,'789500000000000050'+i)
   console.log('PASS',real?job.model:'fixture',job.policy,x.txt,'same isolated profile and parent confirmed')
   e.continuous.peekNext=0

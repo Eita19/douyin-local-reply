@@ -12,6 +12,7 @@ win="DouyinLocalReply-${v}-Windows"
 for n in "$mac" "$win";do
  mkdir -p "$stage/$n/scripts"
  cp README.md "$stage/$n/"
+ cp -R docs "$stage/$n/"
 done
 cp Install.command "$stage/$mac/"
 cp scripts/setup.cjs "$stage/$mac/scripts/"

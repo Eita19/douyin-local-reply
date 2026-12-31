@@ -18,3 +18,5 @@ details.manual{padding:17px;margin-top:16px}details.manual summary{cursor:pointe
 
 .signatureRow{display:flex;align-items:center;gap:10px;margin:12px 0;font-size:13px}.signatureRow strong{font-size:15px}.signatureRow button{font-size:14px;font-weight:600;padding:7px 15px;white-space:nowrap}
 .firstLogin aside> :not(.brand),.firstLogin #connection{display:none}.welcome{margin:10vh auto;max-width:530px;padding:40px;text-align:center}.welcome p{line-height:1.8;margin:16px 0}.welcome button{margin:0 auto;padding:12px 34px;font-size:16px}
+
+.signModes{display:flex;gap:12px;margin:16px 0}.signModes label{display:flex;align-items:center;justify-content:center;gap:8px;flex:1;border:1px solid #dce1eb;border-radius:9px;padding:12px;cursor:pointer;font-weight:600}.signModes input{appearance:auto;width:16px;height:16px;margin:0;accent-color:#df3055}.signModes label:has(:checked){border-color:#df3055;color:#c72146;background:#fff5f7}#signPreview{color:#44516b}#replyName:disabled{opacity:.55}

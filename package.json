@@ -1,6 +1,6 @@
 {
   "name": "douyin-local-reply",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "private": true,
   "dependencies": {
     "playwright-core": "1.66.1"
