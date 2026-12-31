@@ -29,12 +29,7 @@ async function start(){
    if(!Object.keys(pins).length)throw Error('未找到受支持的模型，请在终端运行 ollama pull gemma4 或 ollama pull qwen3.5:4b-q4_K_M')
    if(!fs.existsSync(file)||process.argv.includes('--configure')){
     const existing=fs.existsSync(file)?JSON.parse(fs.readFileSync(file)):null
-    let handle=existing?.handle
-    if(!handle){
-     const input=require('node:readline/promises').createInterface({input:process.stdin,output:process.stdout})
-     try{handle=(await input.question('输入主账号抖音号（不含 @，不是昵称） ')).trim()}finally{input.close()}
-    }
-    if(!/^[\w.-]{2,40}$/.test(handle))throw Error('无效的抖音号。')
+    const handle=existing?.handle||''
     fs.writeFileSync(file,JSON.stringify({handle,model:pins['gemma4:latest']?'gemma4:latest':Object.keys(pins)[0],pins},null,2))
    }
   }

@@ -32,6 +32,7 @@ window.receive=m=>{
    clearTimeout(toastTimer);$('#toast').hidden=true
    filter='all';view=m.state.continuous?.mode==='off'?'account':'reply'
   }
+  if(state?.needsLogin&&!m.state.needsLogin){state=m.state;view='reply';if(painted)render();return}
   state=m.state;if(painted){if(swapped)render();else refresh()}return
  }
  const q=pending.get(m.id);if(!q)return;pending.delete(m.id)
@@ -95,6 +96,7 @@ function continuousPanel(){
 
 
 function refresh(){
+ if(state.needsLogin)return
  const picker=$('#profile')
  if(document.activeElement!==picker){
   const data=state.accounts||[{key:'main',handle:state.continuous?.handle||'主账号'}]
@@ -132,6 +134,18 @@ function refresh(){
  }
 }
 function render(){
+ document.body.classList.toggle('firstLogin',!!state.needsLogin)
+ if(state.needsLogin){
+  $('h1').textContent='连接抖音账号'
+  main.innerHTML='<section class="card welcome"><h2>登录后自动识别账号</h2><p>在专用 Chrome 窗口完成抖音登录，无需填写抖音号。</p><button class="primary" id="loginMain">登录抖音</button><p class="hint">自动回复默认关闭，登录后可设置 AI 署名。</p></section>'
+  const btn=$('#loginMain')
+  btn.onclick=async()=>{
+   btn.disabled=true;btn.textContent='等待登录…'
+   try{const next=await request('loginMain');if(state.needsLogin){state=next;view='reply';render()}}
+   catch(err){toast(err.message);btn.disabled=false;btn.textContent='重新登录'}
+  }
+  return
+ }
  $('h1').textContent=labels[view]
  if(forms[view])compose()
  refresh()

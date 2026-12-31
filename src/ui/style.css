@@ -17,3 +17,4 @@ details.manual{padding:17px;margin-top:16px}details.manual summary{cursor:pointe
 @media(max-height:745px){aside{padding-top:16px;padding-bottom:11px}nav button{padding-block:9px;margin-bottom:2px}nav hr{margin:8px 10px}.group{margin-top:9px}.brand{margin-bottom:3px}.switchbox{padding-block:6px;margin-bottom:5px}}
 
 .signatureRow{display:flex;align-items:center;gap:10px;margin:12px 0;font-size:13px}.signatureRow strong{font-size:15px}.signatureRow button{font-size:14px;font-weight:600;padding:7px 15px;white-space:nowrap}
+.firstLogin aside> :not(.brand),.firstLogin #connection{display:none}.welcome{margin:10vh auto;max-width:530px;padding:40px;text-align:center}.welcome p{line-height:1.8;margin:16px 0}.welcome button{margin:0 auto;padding:12px 34px;font-size:16px}

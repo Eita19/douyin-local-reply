@@ -5,6 +5,6 @@ function defaultRoot(){return process.platform==='win32'?path.join(process.env.L
 const file=path.join(root,'settings.json')
 const fixture=process.env.DY_TEST_FIXTURE==='1'||!fs.existsSync(file)
 const cfg=fixture?{handle:'demo_owner'}:JSON.parse(fs.readFileSync(file,'utf8'))
-if(!/^[\w.-]{2,40}$/.test(cfg.handle))throw Error('无效的抖音号')
+if(cfg.handle!==''&&!/^[\w.-]{2,40}$/.test(cfg.handle))throw Error('无效的抖音号')
 const pins=Object.fromEntries(Object.entries(cfg.pins||{}).filter(([,d])=>/^[a-f0-9]{64}$/.test(d)))
 module.exports={root,fixture,handle:cfg.handle,model:cfg.model,ollama:cfg.ollama||'/usr/local/bin/ollama',pins}

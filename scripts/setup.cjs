@@ -1,7 +1,6 @@
 'use strict'
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os')
 const {execFileSync:run}=require('node:child_process')
-const readline=require('node:readline/promises')
 process.umask(0o077)
 const base=path.resolve(__dirname,'..')
 const appName='DouyinLocalReply.app'
@@ -55,13 +54,7 @@ async function setup(){
  if(stage&&(!home.startsWith('/tmp/dy-stage-')||fs.existsSync(settings)))throw Error('测试安装仅限独立临时目录。')
  if(fs.existsSync(app)&&!fs.existsSync(settings))throw Error('已存在同名应用，未覆盖。')
  const prior=fs.existsSync(settings)?JSON.parse(fs.readFileSync(settings,'utf8')):null
- let handle=prior?.handle
- if(!handle&&stage)handle='test_owner'
- if(!handle){
-  const cli=readline.createInterface({input:process.stdin,output:process.stdout})
-  try{handle=(await cli.question('输入个人主页的抖音号（不含 @，不是昵称） ')).trim()}finally{cli.close()}
- }
- if(!/^[\w.-]{2,40}$/.test(handle))throw Error('抖音号格式无效，未安装。')
+ const handle=prior?.handle||''
  checkIdle()
  if(!stage)stop()
  for(let n=0;n<60&&fs.existsSync(path.join(root,'app.pid'));n++)await new Promise(resolve=>setTimeout(resolve,200))
@@ -88,7 +81,7 @@ async function setup(){
  run('/bin/launchctl',['bootstrap',domain,file])
  for(let i=0;i<150;i++){
   if(fs.existsSync(path.join(root,'studio.sock'))&&fs.existsSync(path.join(root,'app.pid'))){
-   console.log('已安装。首次使用时请在账号连接页登录并核验。')
+   console.log('已安装。首次使用请点击「登录抖音」，登录后自动识别。')
    run('/usr/bin/open',[app]);return
   }
   await new Promise(resolve=>setTimeout(resolve,200))

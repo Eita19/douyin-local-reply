@@ -46,7 +46,7 @@ function service(){
     if(location.href===url&&window===top)window.webkit={messageHandlers:{desk:{postMessage:q=>window.deskCommand(q)}}}
    },ui)
    await p.goto(ui)
-   await p.locator('#profile option').first().waitFor({state:'attached',timeout:20000})
+   await p.locator('#profile option, #loginMain').first().waitFor({state:'attached',timeout:20000})
    if(test){
     const assert=require('node:assert/strict')
     const state=api.state()

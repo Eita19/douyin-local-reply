@@ -4,7 +4,7 @@ const {ensure,Site}=require('./site.cjs')
 const {target}=require('./continuous.cjs')
 function validateProfile(info){
  const handle=String(info.handle||'').trim()
- ensure(/^[\w.-]{2,40}$/.test(handle),'请输入个人主页的完整抖音号。')
+ ensure(/^[\w.-]{2,40}$/.test(handle),'未能识别账号，请重新登录。')
  return Object.freeze({handle,author:''})
 }
 class Accounts{
@@ -12,7 +12,14 @@ class Accounts{
   this.root=root;this.Engine=Engine;this.notify=notify;this.makeSite=makeSite
   this.items=new Map();this.current='main';this.models=[]
   this.file=path.join(root,'profiles.json')
-  this.mount('main',target)
+  const settingsFile=path.join(root,'settings.json')
+  const config=fs.existsSync(settingsFile)?JSON.parse(fs.readFileSync(settingsFile,'utf8')):null
+  const main=config?.handle===''?{handle:'',author:''}:config?.handle?validateProfile(config):target
+  if(!main.handle&&fs.existsSync(path.join(root,'tasks.json'))){
+   const old=JSON.parse(fs.readFileSync(path.join(root,'tasks.json'),'utf8'))
+   ensure(!old.continuous?.handle&&!old.jobs?.length,'检测到旧账号记录，请恢复原设置文件。')
+  }
+  this.mount('main',main)
   const extra=fs.existsSync(this.file)?JSON.parse(fs.readFileSync(this.file,'utf8')):[]
   for(const item of extra){
    ensure(/^[a-f0-9-]{36}$/.test(item.key)&&!this.items.has(item.key),'账号目录异常。')
@@ -52,8 +59,28 @@ class Accounts{
   return Array.from(this.items,([key,e])=>({key,handle:e.continuous.data.displayHandle||e.binding.handle,status:this.status(e),active:e.continuous.data.mode==='auto'&&!e.state.paused&&!e.continuous.data.hold}))
  }
  get active(){return this.items.get(this.current)}
- state(){return {...this.active.public(),profile:this.current,accounts:this.menu()}}
+ state(){return {...this.active.public(),needsLogin:!this.items.get("main").binding.handle,profile:this.current,accounts:this.menu()}}
  emit(){this.notify(this.state())}
+ async loginMain(){
+  ensure(!this.pending,'请先完成已打开的登录窗口。')
+  const e=this.items.get('main'),site=this.pending=e.site
+  try{
+   await site.open('user')
+   const b=validateProfile(await site.readLogin())
+   ensure(this.pending===site,'登录已结束。')
+   this.unique(b,e)
+   const file=path.join(this.root,'settings.json')
+   const cfg=JSON.parse(fs.readFileSync(file,'utf8'))
+   ensure(cfg.handle==='','配置已更新，请重新启动。')
+   fs.writeFileSync(file+'.tmp',JSON.stringify({...cfg,handle:b.handle},null,2),{mode:0o600})
+   fs.renameSync(file+'.tmp',file)
+   e.binding=e.continuous.binding=b
+   e.continuous.data.handle=b.handle
+   e.save()
+   return this.state()
+  }catch(err){await site.close();throw err}
+  finally{this.pending=null}
+ }
  async loginProfile(current){
   ensure(!this.pending,'请先完成已打开的登录窗口。')
   const key=crypto.randomUUID(),dir=path.join(this.root,'profiles',key)
@@ -82,6 +109,10 @@ class Accounts{
  async request(a,d={},key){
   if(a==='state')return this.state()
   ensure((key||'main')===this.current,'当前账号已变化，请在当前账号重新操作。')
+  if(!this.items.get('main').binding.handle){
+   ensure(a==='loginMain','请先登录抖音。')
+   return this.loginMain()
+  }
   if(a==='profileAdd'&&!d.handle)return this.loginProfile(this.current)
   if(a==='profile'||a==='profileAdd'){
    const dest=a==='profileAdd'?this.add(d):d.key
@@ -91,6 +122,7 @@ class Accounts{
   return this.active.action(a,d)
  }
  tick(){
+  if(!this.items.get("main").binding.handle)return
   for(const e of this.items.values()){
    e.tick().catch(()=>e.pause('队列异常，已暂停。'))
   }
