@@ -13,6 +13,13 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 6
     steps:
+      - name: Use a dedicated browser test directory
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP "browser-tests"
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          "TEMP=$dir" >> $env:GITHUB_ENV
+          "TMP=$dir" >> $env:GITHUB_ENV
       - name: Download Windows distribution
         shell: pwsh
         env:

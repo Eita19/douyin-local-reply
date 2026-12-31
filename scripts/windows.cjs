@@ -10,7 +10,11 @@ async function start(){
  const root=process.platform==='win32'?path.join(base,'DouyinLocalReply'):path.join(home,'Library','Application Support','DouyinLocalReply')
  const lib=path.resolve(__dirname,'../src')
  const file=path.join(root,'settings.json')
- const env={...process.env,HOME:home,USERPROFILE:home,LOCALAPPDATA:base,DY_TEST_FIXTURE:'0'}
+ const env={...process.env,DY_TEST_FIXTURE:'0'}
+ if(test){
+  if(process.platform==='win32')env.DY_SELF_TEST_ROOT=root
+  else env.HOME=home
+ }
  for(const k of ['NODE_OPTIONS','NODE_PATH','DEBUG','PWDEBUG'])delete env[k]
  fs.mkdirSync(root,{recursive:true,mode:0o700})
  try{

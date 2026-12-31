@@ -1,6 +1,7 @@
 'use strict'
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path')
-const root=process.platform==='win32'?path.join(process.env.LOCALAPPDATA||path.join(os.homedir(),'AppData','Local'),'DouyinLocalReply'):path.join(os.homedir(),'Library','Application Support','DouyinLocalReply')
+const root=(process.argv.includes('--self-test')&&process.argv.includes('--desktop')&&process.env.DY_SELF_TEST_ROOT)||defaultRoot()
+function defaultRoot(){return process.platform==='win32'?path.join(process.env.LOCALAPPDATA||path.join(os.homedir(),'AppData','Local'),'DouyinLocalReply'):path.join(os.homedir(),'Library','Application Support','DouyinLocalReply')}
 const file=path.join(root,'settings.json')
 const fixture=process.env.DY_TEST_FIXTURE==='1'||!fs.existsSync(file)
 const cfg=fixture?{handle:'demo_owner'}:JSON.parse(fs.readFileSync(file,'utf8'))
