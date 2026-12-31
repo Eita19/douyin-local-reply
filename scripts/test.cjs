@@ -2,7 +2,7 @@
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),{spawnSync}=require('node:child_process')
 const d=fs.mkdtempSync(path.join(os.tmpdir(),'dy-tests-'))
 try{
- for(const t of ['accounts','continuous','worker','decline','privacy','scale','threads','inline','dual','receipt-negative','forms','profiles-ui','run','lifecycle']){
+ for(const t of ['accounts','login-id','continuous','worker','decline','privacy','scale','threads','inline','dual','receipt-negative','forms','profiles-ui','run','lifecycle']){
   if(process.platform==='win32'&&t==='lifecycle')continue
   console.log('TEST',t)
   const env={...process.env,DY_TEST_FIXTURE:'1',DY_TEST_ROOT:d,DY_LOCAL_MODEL:'0'}

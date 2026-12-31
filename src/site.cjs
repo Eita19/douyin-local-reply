@@ -178,6 +178,31 @@ class Site{
   this.valid[k]=true
   return k==='video'?'发布页已连接。':'抖音网页已连接。'
  }
+ async readLogin(){
+  const deadline=Date.now()+300000
+  while(Date.now()<deadline){
+   const p=this.pages.user
+   ensure(p&&!p.isClosed(),'已关闭登录窗口，未添加账号。')
+   try{await this.verify('user')}catch(e){
+    if(!/需要登录|未能确认网页已登录/.test(e.message))throw e
+    await sleep(1600);continue
+   }
+   const profile=await this.navigate('user','https://www.douyin.com/user/self',new AbortController().signal)
+   try{
+    const handle=await this.profileHandle(profile)
+    return {handle}
+   }finally{await profile.close().catch(()=>{})}
+  }
+  throw Error('登录等待已结束，请重新点加号。')
+ }
+ async profileHandle(p,sig){
+  await p.getByText(/抖音号\s*[:：]/).filter({visible:true}).first().waitFor({timeout:this.test?1000:22000}).catch(()=>{})
+  await this.guard(p,'user',sig)
+  ensure(new URL(p.url()).pathname==='/user/self','未进入本人主页。')
+  const values=await p.getByText(/抖音号\s*[:：]/).filter({visible:true}).evaluateAll(es=>es.filter(e=>!e.closest('[data-e2e=comment-item],[data-e2e=user-post-list],[data-e2e=listDlgTest-container]')).map(e=>e.innerText.trim().match(/^抖音号\s*[:：]\s*([\w.-]{2,40})$/)?.[1]).filter(Boolean))
+  ensure(values.length===1,'暂时无法识别本人主页。')
+  return values[0]
+ }
  async ready(k,sig){
   const key=domain(k),p=this.pages[key]
   ensure(this.valid[key]&&p&&!p.isClosed(),'请先到「账号连接」打开并核验'+(key==='video'?'创作者中心。':'抖音网页。'))
@@ -250,7 +275,7 @@ class Site{
    return x
   }
  }
- async assertOwner(binding,sig){
+ async assertOwner(binding,sig,expected=this.identity?.displayHandle||binding.handle){
   if(sig.aborted)throw Error('已暂停。')
   await this.start()
   const p=await this.ctx.newPage()
@@ -259,7 +284,7 @@ class Site{
    const r=await p.goto(homeUrl,{waitUntil:'domcontentloaded',timeout:35000})
    ensure(r&&r.ok(),'创作者中心暂不可用。')
    await this.guard(p,'video',sig)
-   const owner=p.getByText(new RegExp('抖音号\\s*[:：]\\s*'+binding.handle.replaceAll('.','[.]')+'(?![A-Za-z0-9_.-])')).filter({visible:true})
+   const owner=p.getByText(new RegExp('抖音号\\s*[:：]\\s*'+expected.replaceAll('.','[.]')+'(?![A-Za-z0-9_.-])')).filter({visible:true})
    await owner.first().waitFor({timeout:this.test?1000:24000}).catch(()=>{})
    await this.guard(p,'video',sig)
    ensure(new URL(p.url()).pathname==='/creator-micro/home'&&await owner.count()===1,'无法确认创作者账号，请在账号连接页核对。')
@@ -281,10 +306,28 @@ class Site{
   finally{await Promise.race([profile.close().catch(()=>{}),sleep(2000)])}
  }
  async checkHandle(profile,binding,sig){
-   const who=profile.getByText(new RegExp('抖音号\\s*[:：]?\\s*'+binding.handle.replaceAll('.','[.]')+'(?![a-zA-Z0-9_.-])')).filter({visible:true})
-   await who.first().waitFor({timeout:this.test?1000:22000}).catch(()=>{})
-   await this.guard(profile,'user',sig)
-   ensure(await who.count()===1,'抖音网页与创作者账号不一致，未发送。')
+   const a=this.identity
+   const handle=await this.profileHandle(profile,sig)
+   const changed=handle!==(a?.displayHandle||binding.handle)
+   const mismatch='抖音网页与创作者账号不一致，未发送。'
+   if(!a)return ensure(!changed,mismatch)
+   if(!changed&&a.workKeys?.length&&Date.now()-this.keysAt<3600000)return
+   const posts=profile.locator('[data-e2e=user-post-list] a[href*="/video/"]:visible')
+   if(changed)await posts.first().waitFor({timeout:this.test?300:8000}).catch(()=>{})
+   const ids=await posts.evaluateAll(es=>es.slice(0,30).map(e=>new URL(e.href)).filter(u=>u.origin==='https://www.douyin.com'&&/^[/]video[/][0-9]{15,22}$/.test(u.pathname)).map(u=>u.pathname))
+   const keys=ids.map(id=>require('node:crypto').createHash('sha256').update(id).digest('hex'))
+   if(changed){
+    ensure(keys.some(k=>a.workKeys?.includes(k)),mismatch)
+    await this.assertOwner(binding,sig,handle)
+    ensure(await this.profileHandle(profile,sig)===handle,mismatch)
+    this.checkUnique(handle)
+    a.displayHandle=handle
+   }
+   if(keys.length){
+    this.keysAt=Date.now()
+    const next=[...new Set([...keys,...(a.workKeys||[])])].slice(0,90)
+    if(changed||String(next)!==String(a.workKeys)){a.workKeys=next;this.persistIdentity()}
+   }
  }
  async checkOwn(p,binding,sig){
   await require('./inbox.cjs').verifyThread(this,p,binding,sig)

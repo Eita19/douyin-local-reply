@@ -220,6 +220,13 @@ class Engine{
   const t=this.state.jobs.find(t=>t.id===d.id)
   switch(a){
    case 'state':return this.public()
+   case 'signature':{
+    const name=String(d.name||'').trim()
+    ensure(/^[\p{Script=Han}A-Za-z0-9]{1,12}$/u.test(name)&&!/^\d+$/.test(name),'请输入 1 到 12 个汉字或英文字母，可带数字。')
+    ensure(!this.state.jobs.some(j=>j.continuous&&['planned','busy','sending'].includes(j.status)),'正在发出回复，稍后再修改。')
+    this.continuous.data.signature=name
+    this.save();return name
+   }
    case 'replyModel':{
     ensure(policy.menu.some(m=>m.value===d.model),'请选择已核验的本地模型。')
     const available=await policy.available().catch(()=>[])

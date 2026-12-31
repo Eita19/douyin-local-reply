@@ -69,15 +69,22 @@ function continuousPanel(){
  const enabled=c.mode!=='off',active=enabled&&!c.hold&&!state.paused
  const status=!enabled?'已关闭':c.hold||state.paused?'已暂停':c.errors?'等候重查':!c.ownerAt?'正在核验':c.mode==='auto'?'自动回复中':'仅留草稿'
  const recent=state.jobs.filter(t=>t.continuous&&t.status==='done').sort((a,b)=>b.updated-a.updated).slice(0,4)
- const log='<div class="replyRows">'+(recent.length?'<h3>最近回复</h3>'+recent.map(t=>'<section><div class="autoLine"><small>'+(t.thread?'楼中楼 · ':'')+esc(t.parent)+'</small><span class="match">'+esc([origin(t),t.action,t.contextTurns?'参考 '+t.contextTurns+' 条前文':'',t.elapsedMs?'发现后 '+(t.elapsedMs/1000).toFixed(1)+' 秒':'',formatTime(t.updated)].filter(Boolean).join(' · '))+' · '+(t.echoOnly?'发送页显示，重开未核实':t.reopenedAt?'重开已核实':'发送页已显示')+'</span></div><p>'+esc(t.text)+'</p><small>'+esc(t.context?t.context.slice(0,45):'作品 '+t.url.split(/[\\/]/).pop())+'</small></section>').join(''):'')+'</div>'
+ const log='<div class="replyRows">'+(recent.length?'<h3>最近回复</h3>'+recent.map(t=>'<section><div class="autoLine"><small>'+(t.thread?'楼中楼 · ':'')+esc(t.parent)+'</small><span class="match">'+esc([origin(t),t.action,t.contextTurns?'参考 '+t.contextTurns+' 条前文':'',t.elapsedMs?'发现后 '+(t.elapsedMs/1000).toFixed(1)+' 秒':'',formatTime(t.updated)].filter(Boolean).join(' · '))+' · '+(t.echoOnly?'发送页显示，重开未核实':t.reopenedAt?'重开已核实':'发送页已显示')+'</span></div><p>'+esc(t.text)+'</p><small>'+esc(t.context?t.context.slice(0,45):'作品 '+t.url.split('/').pop())+'</small></section>').join(''):'')+'</div>'
  const next=active&&c.next?formatTime(c.next):'—'
  const last=c.checked?formatTime(c.checked):'尚未检查'
  const controls=(enabled&&!c.hold?tag('continuous:'+(c.mode==='auto'?'draft':'auto'),c.mode==='auto'?'改为逐条审核':'开启自动回复','mini')+tag('continuous:off','停止监听','mini'):(enabled?tag('continuous:off','停止监听','mini'):'')+tag('continuous:auto',enabled?'重新核验':'开启全天回复','mini primary'))
  el.innerHTML='<div class="autoTop"><span class="autoLamp '+(active&&!c.errors&&c.ownerAt?'lit':'')+'"></span><b>评论自动回复</b><span class="autoMode">'+esc(status)+'</span><div class="spacer"></div>'+controls+'</div>'+
-  '<div class="autoTitle">'+esc(c.title)+'</div><div class="autoMeta">抖音号 '+esc(c.handle)+'　·　含一级评论和直接回复你的楼中楼　·　署名阿柒</div>'+select+
+  '<div class="autoTitle">'+esc(c.title)+'</div><div class="autoMeta">抖音号 '+esc(c.handle)+'　·　含一级评论和直接回复你的楼中楼</div><div class="signatureRow">当前 AI 署名 <strong>'+esc(c.signature)+'</strong><button class="primary" id="renameReply">修改 AI 署名</button></div>'+select+
   '<div class="autoStats"><div><b>'+esc(c.skipped??0)+'</b>已跳过</div><div><b>'+c.sent+'</b>累计已回复</div><div><b>'+c.waiting+'</b>待处理</div></div>'+
   '<div class="autoLine"><span>上次核对 '+esc(last)+'</span><span>下次核对 '+esc(next)+'</span></div>'+
   '<p class="autoNote">'+esc(c.note)+'</p>'+(c.lastSkip?'<p class="autoNote">最近跳过原因　'+esc(c.lastSkip)+'</p>':'')+'<div class="autoLine">'+(c.mode==='auto'?'逐条自动回复。隐私及敏感请求只礼貌婉拒。':c.mode==='draft'?'当前只生成草稿。':'已停止自动回复。')+tag('nav:queue','全部记录','link mini')+'</div>'+log
+ $('#renameReply').onclick=()=>{
+  ask('修改 AI 署名', '<p>仅影响 '+esc(c.handle)+' 以后的自动回复。</p>'+field('replyName','署名','输入称呼',false,'maxlength="12"'),'保存',async()=>{
+   await request('signature',{name:$('#replyName').value})
+   toast('当前账号的回复署名已保存')
+  })
+  $('#replyName').value=c.signature
+ }
  const change=$('#localChoice')
  change.onchange=async()=>{
   const selected=change.value;change.blur()
@@ -99,7 +106,7 @@ function refresh(){
  const monitor=state.continuous
  const on=monitor?.mode==='auto'
  $('#autoReply').setAttribute('aria-checked',String(on))
- $('#autoHint').textContent=!on?(monitor?.mode==='draft'?'逐条审核':'已关闭'):monitor.hold||state.paused?'已暂停':monitor.errors?'等候重查':!monitor.ownerAt?'正在核验账号':'阿柒 · 无需审核'
+ $('#autoHint').textContent=!on?(monitor?.mode==='draft'?'逐条审核':'已关闭'):monitor.hold||state.paused?'已暂停':monitor.errors?'等候重查':!monitor.ownerAt?'正在核验账号':monitor.signature+' · 无需审核'
  $('#review').setAttribute('aria-checked',String(state.review))
  $('#reviewHint').textContent=state.review?'发视频及手动任务需确认':'不影响上方的评论开关'
  $('#stop').innerHTML=icon(state.paused?'video':'pause')+(state.paused?'恢复运行':state.accounts?.length>1?'暂停当前账号':'全部暂停')
@@ -192,7 +199,7 @@ async function act(action){
  const [a,id]=action.split(':'),d=forms[view],t=state.jobs.find(j=>j.id===id)
  if(a==='continuous'){
   const set=async()=>{await request('continuous',{mode:id});if(view==='reply')render()}
-  if(id==='auto')ask('为整个账号开启全天回复？','<strong>'+esc(state.continuous.title)+'</strong><p>仅限抖音号 '+esc(state.continuous.handle)+'。在互动通知中查找所有作品的新增评论。只回复本人作品下能确认的一级评论和直接回复你的楼中楼，不补发历史评论。本地模型按留言写回复，再独立复核。使用作品信息和同一观众在本串最近四条安全对话。以阿柒署名，直接发到原评论下。敏感请求隔离原文，只礼貌婉拒。</p><p class="notice">此开关独立于人工审核。重开应用后继续监听，退出窗口后后台继续运行，睡眠时停止。网页自动操作仍有账号风险，遇验证即暂停。</p>','开启全天回复',set)
+  if(id==='auto')ask('为整个账号开启全天回复？','<strong>'+esc(state.continuous.title)+'</strong><p>仅限抖音号 '+esc(state.continuous.handle)+'。在互动通知中查找所有作品的新增评论。只回复本人作品下能确认的一级评论和直接回复你的楼中楼，不补发历史评论。本地模型按留言写回复，再独立复核。使用作品信息和同一观众在本串最近四条安全对话。以'+esc(state.continuous.signature)+'署名，直接发到原评论下。敏感请求隔离原文，只礼貌婉拒。</p><p class="notice">此开关独立于人工审核。重开应用后继续监听，退出窗口后后台继续运行，睡眠时停止。网页自动操作仍有账号风险，遇验证即暂停。</p>','开启全天回复',set)
   else await set()
   return
  }
@@ -289,11 +296,15 @@ $('#profile').onchange=async ev=>{
  const key=ev.target.value;ev.target.blur()
  try{await request('profile',{key})}catch(e){toast(e.message);refresh()}
 }
-$('#addProfile').onclick=()=>{
- ask('添加抖音账号','<p>为新账号单独保留登录、模型和队列。原账号会继续监听。</p>'+field('newHandle','抖音号','主页显示的抖音号')+'<p class="hint tall">添加后先在专用窗口登录。登录后点左侧「评论自动回复」，全账号的新旧作品都会纳入监听。</p>','添加并打开登录页',async()=>{
-  const handle=$('#newHandle').value.trim()
-  await request('profileAdd',{handle});await request('open',{kind:'user'})
- })
+$('#addProfile').onclick=async()=>{
+ const btn=$('#addProfile')
+ btn.disabled=true
+ toast('请在专用窗口登录，登录后自动识别账号')
+ try{
+  await request('profileAdd')
+  toast('账号已识别，按需开启评论自动回复')
+ }catch(e){toast(e.message)}
+ finally{btn.disabled=false}
 }
 $('#autoReply').onclick=async()=>{
  if(!state?.continuous)return

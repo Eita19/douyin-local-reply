@@ -20,15 +20,16 @@ class Accounts{
    this.mount(item.key,binding)
   }
  }
- unique(binding){
+ unique(binding,except){
   for(const entry of this.items.values()){
-   ensure(entry.binding.handle.toLowerCase()!==binding.handle.toLowerCase(),'这个账号已在列表中。')
+   if(entry===except)continue
+   ensure(![entry.binding.handle,entry.continuous.data.displayHandle].some(h=>h&&h.toLowerCase()===binding.handle.toLowerCase()),'这个账号已在列表中。')
   }
  }
- mount(key,binding){
+ mount(key,binding,existing){
   const dir=key==='main'?this.root:path.join(this.root,'profiles',key)
   fs.mkdirSync(dir,{mode:0o700,recursive:true})
-  const site=this.makeSite(path.join(dir,'Chrome'))
+  const site=existing||this.makeSite(path.join(dir,'Chrome'))
   let previous=''
   const engine=new this.Engine(dir,site,()=>{
    if(!this.items.has(key))return
@@ -36,6 +37,9 @@ class Accounts{
    if(key===this.current||status!==previous)this.emit()
    previous=status
   },binding)
+  site.identity=engine.continuous.data
+  site.persistIdentity=()=>engine.save()
+  site.checkUnique=handle=>this.unique({handle},engine)
   engine.models=this.models
   this.items.set(key,engine)
   return engine
@@ -45,22 +49,40 @@ class Accounts{
   return e.state.paused||a.hold?'暂停':a.mode==='off'?'关':a.errors?'重查':!a.ownerAt?'核验':a.mode==='auto'?'自动':'草稿'
  }
  menu(){
-  return Array.from(this.items,([key,e])=>({key,handle:e.binding.handle,status:this.status(e),active:e.continuous.data.mode==='auto'&&!e.state.paused&&!e.continuous.data.hold}))
+  return Array.from(this.items,([key,e])=>({key,handle:e.continuous.data.displayHandle||e.binding.handle,status:this.status(e),active:e.continuous.data.mode==='auto'&&!e.state.paused&&!e.continuous.data.hold}))
  }
  get active(){return this.items.get(this.current)}
  state(){return {...this.active.public(),profile:this.current,accounts:this.menu()}}
  emit(){this.notify(this.state())}
- add(d){
+ async loginProfile(current){
+  ensure(!this.pending,'请先完成已打开的登录窗口。')
+  const key=crypto.randomUUID(),dir=path.join(this.root,'profiles',key)
+  const site=this.pending=this.makeSite(path.join(dir,'Chrome'))
+  try{
+   await site.open('user')
+   const identity=await site.readLogin()
+   ensure(this.pending===site,'登录已结束。')
+   const dest=this.add(identity,key,site)
+   this.pending=null
+   if(this.current===current)this.current=dest
+   this.emit()
+   return this.state()
+  }finally{
+   if(this.pending===site){this.pending=null;await site.close()}
+  }
+ }
+ add(d,key=crypto.randomUUID(),existing){
   const binding=validateProfile(d);this.unique(binding)
-  const key=crypto.randomUUID(),tmp=this.file+'.tmp'
+  const tmp=this.file+'.tmp'
   const entries=Array.from(this.items,([key,e])=>({key,handle:e.binding.handle})).slice(1)
   fs.writeFileSync(tmp,JSON.stringify([...entries,{key,handle:binding.handle}]),{mode:0o600})
-  fs.renameSync(tmp,this.file);this.mount(key,binding)
+  fs.renameSync(tmp,this.file);this.mount(key,binding,existing)
   return key
  }
  async request(a,d={},key){
   if(a==='state')return this.state()
   ensure((key||'main')===this.current,'当前账号已变化，请在当前账号重新操作。')
+  if(a==='profileAdd'&&!d.handle)return this.loginProfile(this.current)
   if(a==='profile'||a==='profileAdd'){
    const dest=a==='profileAdd'?this.add(d):d.key
    ensure(this.items.has(dest),'账号不存在。')
@@ -74,6 +96,7 @@ class Accounts{
   }
  }
  async close(){
+  if(this.pending){const s=this.pending;this.pending=null;await s.close()}
   for(const e of this.items.values())e.abort?.abort()
   await Promise.allSettled([...this.items.values()].map(e=>e.site.close()))
  }

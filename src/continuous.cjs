@@ -12,15 +12,15 @@ function initial(binding=target){
 }
 function record(j){return j.kind==='reply'&&j.continuous===true}
 const attested=new WeakMap()
-function snapshot(t){return JSON.stringify([t.id,t.url,t.cid,t.author,t.parent,t.policy,t.text,t.model,t.notice,t.account,t.isolated,t.action,t.thread,t.threadOwner,t.threadViewer,t.continuous,t.approved])}
-function bodyOK(parent,choice){return policy.validChoice(parent,choice)}
+function snapshot(t){return JSON.stringify([t.id,t.url,t.cid,t.author,t.parent,t.policy,t.text,t.model,t.signature,t.notice,t.account,t.isolated,t.action,t.thread,t.threadOwner,t.threadViewer,t.continuous,t.approved])}
+function bodyOK(parent,choice,name){return policy.validChoice(parent,choice,name+'：')}
 function allowJob(t,binding=target){
  const stamp=attested.get(t)
  if(!stamp||stamp.snapshot!==snapshot(t)||!record(t))return false
  const w=stamp.work
  return (t.thread===w.thread&&(!w.thread||t.threadOwner===w.owner&&t.threadViewer===w.uid))&&w.inbox===true&&t.account===binding.handle&&w.handle===binding.handle&&w.notice===t.notice&&w.cid===t.cid&&w.url===t.url&&
   /^\d{15,21}$/.test(t.cid)&&normal(t.author)!==normal(binding.author)&&
-  bodyOK(t.parent,{verified:policy.version,intent:t.policy,text:t.text})
+  bodyOK(t.parent,{verified:policy.version,intent:t.policy,text:t.text},t.signature)
 }
 function destination(t,binding){
  ensure(allowJob(t,binding),'未能确认账号与原评论。')
@@ -41,6 +41,7 @@ class Continuous{
   }
   const a=this.data=app.state.continuous
   if(a.handle!==this.binding.handle||!['off','auto','draft'].includes(a.mode))Object.assign(a,initial(this.binding))
+  if(!/^[\p{Script=Han}A-Za-z0-9]{1,12}$/u.test(a.signature||''))a.signature='阿柒'
   if(!policy.menu.some(x=>x.value===a.model))a.model=policy.defaultReplyModel
   // Recover recent unresolved notifications on upgrade, never discard actual comment IDs or receipts.
   if(a.indexVersion!==2){
@@ -75,7 +76,8 @@ class Continuous{
   if(a.mode!=='off'&&!a.hold){a.next=Date.now()+2200;a.ownerAt=0;a.note='准备核对账号的互动通知'}
  }
  info(){
-  const {seen,notices,retry,...meta}=this.data
+  const {seen,notices,retry,workKeys,...meta}=this.data
+  meta.handle=meta.displayHandle||meta.handle
   const jobs=this.app.state.jobs.filter(record)
   return {...meta,title:'全部作品的新增评论',lastSkip:jobs.find(t=>t.status==='skipped')?.note||'',models:policy.menu,seenCount:seen.length,
    sent:jobs.filter(j=>['done','manual'].includes(j.status)&&!j.echoOnly).length,skipped:jobs.filter(j=>j.status==='skipped').length,
@@ -153,13 +155,13 @@ class Continuous{
    if(a.seen.includes(x.id)||x.skip||x.own||app.state.jobs.some(j=>j.kind==='reply'&&!j.resumeUnsent&&j.url===w.url&&j.cid===x.id)){
     if(a.retry)delete a.retry[c.key];mark(c);a.note='已略过处理过的留言';app.save();return
    }
-   const chosenModel=a.model
-   a.note='阿柒正在结合对话生成回复';app.save()
+   const chosenModel=a.model,signature=a.signature
+   a.note=signature+'正在结合对话生成回复';app.save()
    const inferenceAt=Date.now()
    if(automatic&&policy.classify(x.parent))site.prime?.(w,signal)
-   const choice=await this.generate(x.parent,new Set(recent.map(j=>j.text)),signal,chosenModel,!isEpisode(w),w.detail)
-   if(!active()||chosenModel!==a.model)return
-   if(automatic&&(!bodyOK(x.parent,choice)||recent.some(j=>j.text===choice.text))){
+   const choice=await this.generate(x.parent,new Set(recent.map(j=>j.text)),signal,chosenModel,!isEpisode(w),w.detail,signature+'：')
+   if(!active()||chosenModel!==a.model||signature!==a.signature)return
+   if(automatic&&(!bodyOK(x.parent,choice,signature)||recent.some(j=>j.text===choice.text))){
     // One failed generation must not block later comments.
     const retry=a.retry??={}
     const attempts=(retry[c.key]?.attempts||0)+1
@@ -167,15 +169,15 @@ class Continuous{
     a.note='本机模型稍后重试，已保留原留言';app.save();return
    }
    if(a.retry)delete a.retry[c.key]
-   const guarded=!bodyOK(x.parent,choice)||recent.some(j=>j.text===choice.text)
+   const guarded=!bodyOK(x.parent,choice,signature)||recent.some(j=>j.text===choice.text)
    const t=await app.checkedReply({kind:'reply',author:x.author,parent:x.parent,cid:x.id,url:w.url,context:w.title,text:guarded?policy.reviewText:choice.text})
-   if(!active()||chosenModel!==a.model)return
-   Object.assign(t,{detectedAt,inferenceAt,generatedAt:Date.now(),id:require('node:crypto').randomUUID(),continuous:true,account:b.handle,notice:c.key,model:chosenModel,policy:choice?.intent||'',created:Date.now(),updated:Date.now()})
+   if(!active()||chosenModel!==a.model||signature!==a.signature)return
+   Object.assign(t,{signature,detectedAt,inferenceAt,generatedAt:Date.now(),id:require('node:crypto').randomUUID(),continuous:true,account:b.handle,notice:c.key,model:chosenModel,policy:choice?.intent||'',created:Date.now(),updated:Date.now()})
    t.action=choice.action||''
    t.contextTurns=choice.turns||0
    t.isolated=choice.intent==='boundary'||policy.classify(x.parent)==='boundary'
    if(w.thread)Object.assign(t,{thread:w.thread,threadOwner:w.owner,threadViewer:w.uid})
-   if(!guarded&&t.text===choice.text&&t.parent===x.parent)attested.set(t,{snapshot:snapshot(t),work:Object.freeze({...w})})
+   if(!guarded&&t.text===choice.text&&t.parent===x.parent)attested.set(t,{signature,snapshot:snapshot(t),work:Object.freeze({...w})})
    t.needsEdit=guarded||!allowJob(t,b)
    t.status=!automatic?'review':t.needsEdit?'skipped':'planned'
    t.due=0

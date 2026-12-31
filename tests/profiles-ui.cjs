@@ -11,7 +11,7 @@ const temp=fs.mkdtempSync(path.join(process.env.DY_TEST_ROOT||os.tmpdir(),'accou
 const real=policy.available
 async function run(){
  const visits=[],errors=[]
- const a=new Accounts(temp,Engine,()=>{},dir=>({dir,valid:{},open:async k=>visits.push([dir,k]),close:async()=>{}}))
+ const a=new Accounts(temp,Engine,()=>{},dir=>({dir,valid:{},open:async k=>visits.push([dir,k]),readLogin:async()=>({handle:"test.channel"}),close:async()=>{}}))
  policy.available=async()=>policy.menu.map(m=>m.value)
  await a.request('continuous',{mode:'auto'},'main')
  const main=a.active
@@ -41,9 +41,8 @@ async function run(){
   await click('发布视频')
   await page.locator('#title').fill('账号一未发草稿')
   await page.locator('#addProfile').click()
-  await page.locator('#newHandle').fill('test.channel')
+  assert.equal(await page.locator('#newHandle').count(),0)
   assert.equal(await page.locator('#newURL').count(),0)
-  await page.locator('#confirmModal').click()
   await page.getByRole('heading',{name:'账号连接',exact:true}).waitFor()
   assert.equal(visits.length,1);assert.equal(visits[0][0],a.active.site.dir)
   assert.equal(visits[0][1],'user');assert.notEqual(a.active,main)
@@ -52,6 +51,11 @@ async function run(){
   assert.equal(await page.locator('#title').inputValue(),'')
   await page.locator('#title').fill('账号二未发草稿')
   await click('回复留言')
+  await page.getByRole('button',{name:'修改 AI 署名',exact:true}).click()
+  assert.equal(await page.locator('#replyName').inputValue(),'阿柒')
+  await page.locator('#replyName').fill('小七')
+  await page.locator('#confirmModal').click()
+  await page.getByText(/署名 小七/).waitFor()
   await choice.selectOption('qwen2.5:latest')
   await page.getByText('本机回复模型已切换').waitFor()
   await page.locator('#autoReply').click()
@@ -64,6 +68,7 @@ async function run(){
   await switcher.selectOption('main')
   await page.getByText(/Codex 补写/).waitFor()
   assert.equal(await choice.inputValue(),'gemma4:latest')
+  await page.getByText(/署名 阿柒/).waitFor()
   if(process.env.DY_MULTI_SCREEN)await page.screenshot({path:process.env.DY_MULTI_SCREEN})
   await click('发布视频')
   assert.equal(await page.locator('#title').inputValue(),'账号一未发草稿')
